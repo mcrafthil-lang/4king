@@ -2,8 +2,8 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>4 KINGS — 3D Drone Show &amp; Embedded Audio</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>4 KINGS — 3D Drone Show &amp; Mobile Edition</title>
   <style>
     :root {
       --gold: #f59e0b;
@@ -11,112 +11,119 @@
       --crimson: #dc2626;
       --dark: #07060a;
     }
-    * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
-    body {
-      width: 100vw; height: 100vh; overflow: hidden;
+    * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; height: 100dvh; overflow: hidden;
       background: radial-gradient(circle at 50% 38%, #26120e 0%, #0d0a12 65%, #030204 100%);
       font-family: 'Impact', 'Segoe UI', sans-serif; color: #f8fafc;
+      touch-action: none;
     }
-    canvas#stageCanvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; cursor: grab; }
-    canvas#stageCanvas:active { cursor: grabbing; }
+    canvas#stageCanvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; touch-action: none; }
 
-    /* หน้าปกปลดล็อกเสียงเพลงอัตโนมัติ (Browser บังคับให้คลิก 1 ครั้งก่อนเล่น MP3) */
+    /* หน้าปกเข้าสู่โชว์ */
     #startGate {
       position: fixed; inset: 0; z-index: 100;
       background: radial-gradient(circle at 50% 45%, #2b0f0c, #07060a 85%);
       display: flex; flex-direction: column; justify-content: center; align-items: center;
-      text-align: center; padding: 20px; transition: opacity 0.7s ease;
+      text-align: center; padding: 24px; transition: opacity 0.6s ease;
     }
     #startGate.hidden { opacity: 0; pointer-events: none; }
-    .gate-title { font-size: clamp(2.4rem, 6vw, 4.2rem); color: var(--amber); letter-spacing: 3px; text-shadow: 4px 4px 0 #000; }
-    .gate-sub { font-family: 'Segoe UI', sans-serif; font-size: 0.95rem; color: #cbd5e1; margin: 8px 0 26px; }
+    .gate-title { font-size: clamp(2.2rem, 8vw, 4.2rem); color: var(--amber); letter-spacing: 2px; text-shadow: 3px 3px 0 #000; }
+    .gate-sub { font-family: 'Segoe UI', sans-serif; font-size: clamp(0.85rem, 3.5vw, 1rem); color: #cbd5e1; margin: 10px 0 26px; line-height: 1.5; }
     .launch-btn {
-      padding: 15px 42px; font-size: 1.1rem; font-weight: 700; letter-spacing: 2px;
+      padding: 15px 36px; font-size: 1.05rem; font-weight: 700; letter-spacing: 1.5px;
       border: 2px solid var(--amber); border-radius: 50px;
       background: linear-gradient(135deg, #dc2626, #991b1b); color: #fff;
       cursor: pointer; box-shadow: 0 0 30px rgba(220, 38, 38, 0.7);
-      font-family: 'Segoe UI', sans-serif; transition: 0.25s;
+      font-family: 'Segoe UI', sans-serif;
     }
-    .launch-btn:hover { transform: scale(1.06); box-shadow: 0 0 45px var(--gold); }
 
+    /* แถบควบคุมด้านบน (ปรับให้เรียงสวยบนมือถือ) */
     .hud-top {
-      position: fixed; top: 12px; left: 18px; right: 18px; z-index: 10;
-      display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none;
+      position: fixed; top: 10px; left: 12px; right: 12px; z-index: 10;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px;
+      pointer-events: none;
     }
     .show-badge {
       background: rgba(10, 8, 14, 0.85); backdrop-filter: blur(10px);
-      border: 1px solid rgba(245, 158, 11, 0.55); border-left: 4px solid var(--crimson);
-      border-radius: 10px; padding: 8px 14px;
+      border: 1px solid rgba(245, 158, 11, 0.5); border-left: 4px solid var(--crimson);
+      border-radius: 8px; padding: 6px 12px; max-width: 100%;
     }
-    .show-badge .tag { font-family: 'Segoe UI', sans-serif; font-size: 0.65rem; letter-spacing: 2.5px; color: var(--amber); font-weight: 700; }
-    .show-badge h1 { font-size: 1.15rem; letter-spacing: 1px; color: #fff; margin-top: 2px; }
+    .show-badge .tag { font-family: 'Segoe UI', sans-serif; font-size: 0.62rem; letter-spacing: 1px; color: var(--amber); font-weight: 700; }
+    .show-badge h1 { font-size: clamp(0.95rem, 3.8vw, 1.15rem); letter-spacing: 0.5px; color: #fff; margin-top: 1px; }
 
-    .top-ctrls { pointer-events: auto; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+    .top-ctrls { pointer-events: auto; display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
     .ctrl-pill {
       background: rgba(10, 8, 14, 0.88); backdrop-filter: blur(10px);
       border: 1px solid rgba(245, 158, 11, 0.45); color: var(--amber);
-      padding: 7px 12px; border-radius: 6px; font-size: 0.74rem; font-weight: 700;
-      font-family: 'Segoe UI', sans-serif; cursor: pointer; transition: 0.2s;
+      padding: 6px 10px; border-radius: 6px; font-size: 0.72rem; font-weight: 700;
+      font-family: 'Segoe UI', sans-serif; cursor: pointer; white-space: nowrap;
     }
-    .ctrl-pill:hover { background: rgba(245, 158, 11, 0.25); color: #fff; }
     .vol-box {
-      display: flex; align-items: center; gap: 6px;
+      display: flex; align-items: center; gap: 4px;
       background: rgba(10, 8, 14, 0.88); border: 1px solid rgba(245, 158, 11, 0.45);
-      padding: 6px 10px; border-radius: 6px; font-family: 'Segoe UI', sans-serif; font-size: 0.72rem;
+      padding: 5px 8px; border-radius: 6px; font-size: 0.7rem;
     }
-    .vol-box input { width: 65px; accent-color: var(--gold); cursor: pointer; }
+    .vol-box input { width: 52px; accent-color: var(--gold); }
     .char-banner {
-      position: fixed; bottom: 86px; left: 50%; transform: translateX(-50%); z-index: 12;
-      max-width: 740px; width: 92%;
+      position: fixed; bottom: 58px; left: 50%; transform: translateX(-50%); z-index: 12;
+      max-width: 720px; width: 94%;
       background: linear-gradient(135deg, rgba(16, 12, 20, 0.92), rgba(34, 10, 12, 0.92));
       backdrop-filter: blur(14px);
-      border: 1.5px solid rgba(245, 158, 11, 0.65); border-bottom: 4px solid var(--crimson);
-      border-radius: 14px; padding: 12px 20px; text-align: center;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
-      transition: opacity 0.3s ease, transform 0.3s ease;
+      border: 1.5px solid rgba(245, 158, 11, 0.65); border-bottom: 3px solid var(--crimson);
+      border-radius: 12px; padding: 10px 14px; text-align: center;
+      box-shadow: 0 15px 40px rgba(0, 0, 0, 0.85);
+      transition: opacity 0.25s ease, transform 0.25s ease;
     }
     .school-tag {
       display: inline-block; background: rgba(220, 38, 38, 0.28); border: 1px solid var(--crimson);
-      color: #fca5a5; font-family: 'Segoe UI', sans-serif; font-size: 0.7rem;
-      font-weight: 700; letter-spacing: 2px; padding: 2px 10px; border-radius: 4px;
+      color: #fca5a5; font-family: 'Segoe UI', sans-serif; font-size: 0.65rem;
+      font-weight: 700; letter-spacing: 1px; padding: 2px 8px; border-radius: 4px;
     }
     .char-name {
-      font-size: clamp(1.3rem, 3vw, 1.9rem); color: var(--amber);
-      letter-spacing: 1px; margin: 4px 0 3px; text-shadow: 2px 2px 0 #000;
+      font-size: clamp(1.1rem, 4.5vw, 1.85rem); color: var(--amber);
+      letter-spacing: 0.5px; margin: 3px 0 2px; text-shadow: 2px 2px 0 #000;
     }
     .char-role {
-      font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 0.86rem;
-      color: #e2e8f0; line-height: 1.5;
+      font-family: 'Segoe UI', Tahoma, sans-serif; font-size: clamp(0.76rem, 3vw, 0.86rem);
+      color: #e2e8f0; line-height: 1.45;
     }
 
+    /* แถบปุ่มเลือกฉากแบบปัดเลื่อนซ้าย-ขวาได้ลื่น ๆ บนมือถือ (Horizontal Scroll) */
     .dock-bar {
-      position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 15;
-      max-width: 96vw; display: flex; gap: 5px; flex-wrap: wrap; justify-content: center;
+      position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 15;
+      width: 96vw; max-width: 920px;
+      display: flex; gap: 6px; overflow-x: auto; flex-wrap: nowrap;
+      justify-content: flex-start; align-items: center;
       background: rgba(10, 8, 14, 0.92); backdrop-filter: blur(12px);
-      border: 1px solid rgba(245, 158, 11, 0.4); padding: 6px 12px; border-radius: 16px;
+      border: 1px solid rgba(245, 158, 11, 0.45); padding: 6px 10px; border-radius: 50px;
+      -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    }
+    .dock-bar::-webkit-scrollbar { display: none; }
+    @media (min-width: 820px) {
+      .dock-bar { justify-content: center; }
     }
     .char-btn {
-      padding: 5px 10px; border-radius: 50px; border: 1px solid rgba(255,255,255,0.22);
-      background: transparent; color: #cbd5e1; font-size: 0.72rem; font-weight: 600;
-      font-family: 'Segoe UI', sans-serif; cursor: pointer; transition: 0.2s; white-space: nowrap;
+      flex: 0 0 auto; padding: 6px 12px; border-radius: 50px;
+      border: 1px solid rgba(255,255,255,0.22);
+      background: transparent; color: #cbd5e1; font-size: 0.74rem; font-weight: 600;
+      font-family: 'Segoe UI', sans-serif; cursor: pointer; white-space: nowrap;
     }
-    .char-btn.active, .char-btn:hover {
+    .char-btn.active {
       background: linear-gradient(135deg, #f59e0b, #dc2626); color: #fff;
-      border-color: #fde047; box-shadow: 0 0 12px rgba(245, 158, 11, 0.5);
+      border-color: #fde047; box-shadow: 0 0 12px rgba(245, 158, 11, 0.55);
     }
   </style>
 </head>
 <body>
-  <!-- ตัวเล่นเพลงที่ฝังไว้ในเว็บ (เอาไฟล์เพลงมาวางคู่กับ index.html แล้วตั้งชื่อว่า song.mp3) -->
   <audio id="bgAudio" loop preload="auto">
     <source src="song.mp3" type="audio/mpeg">
   </audio>
   <input type="file" id="audioPicker" accept="audio/*" style="display:none" onchange="loadCustomSong(event)">
 
-  <!-- หน้าปกเข้าสู่โชว์ (คลิก 1 ครั้งเพื่อเริ่มเล่นเพลง MP3 อัตโนมัติ) -->
   <div id="startGate">
     <div class="gate-title">4 KINGS อาชีวะยุค 90</div>
-    <p class="gate-sub">3D Drone Light Show &amp; Full-Body Action &bull; พร้อมระบบเพลงประกอบในเว็บ</p>
+    <p class="gate-sub">3D Drone Light Show &amp; Full-Body Action<br>ใช้นิ้วปัดหมุนดู 360° &bull; จีบ 2 นิ้วเพื่อซูม</p>
     <button class="launch-btn" onclick="enterShow()">▶ เริ่มการแสดง &amp; เล่นเพลง</button>
   </div>
 
@@ -124,11 +131,11 @@
 
   <div class="hud-top">
     <div class="show-badge">
-      <div class="tag" id="songTitleTag">🎵 กำลังเล่น: song.mp3 (หรือกดเลือกเพลงด้านขวา)</div>
-      <h1>4 KINGS อาชีวะยุค 90 — 4 สถาบันระดับตำนาน 👑⚙️</h1>
+      <div class="tag" id="songTitleTag">🎵 เพลง: song.mp3</div>
+      <h1>4 KINGS อาชีวะยุค 90 👑⚙️</h1>
     </div>
     <div class="top-ctrls">
-      <button class="ctrl-pill" onclick="document.getElementById('audioPicker').click()">📁 เลือกไฟล์เพลง .MP3</button>
+      <button class="ctrl-pill" onclick="document.getElementById('audioPicker').click()">📁 เลือกเพลง .MP3</button>
       <button class="ctrl-pill" id="playPauseBtn" onclick="toggleAudioPlay()">⏸ หยุดเพลง</button>
       <div class="vol-box">
         <span>🔊</span>
@@ -142,11 +149,11 @@
     <div class="school-tag" id="cSchool">OPENING INTRO &bull; 4 KINGS อาชีวะยุค 90</div>
     <div class="char-name" id="cName">4 KINGS (ตราเปิดเรื่องระดับตำนาน)</div>
     <div class="char-role" id="cRole">
-      ปฐมบทแห่งศักดิ์ศรีอาชีวะยุค 90 — อินทรอาชีวะ, ประชาชล, กนกอาชีวะ และ บูรณพนธ์ (ลากหมุนดูโมเดล 3 มิติได้ 360°)
+      ปฐมบทแห่งศักดิ์ศรีอาชีวะยุค 90 — อินทรอาชีวะ, ประชาชล, กนกอาชีวะ และ บูรณพนธ์
     </div>
   </div>
 
-  <div class="dock-bar">
+  <div class="dock-bar" id="dockBar">
     <button class="char-btn active" id="b0" onclick="selectScene(0)">เปิดฉาก: 4 KINGS</button>
     <button class="char-btn" id="b1" onclick="selectScene(1)">1. อินทรอาชีวะ (ดา)</button>
     <button class="char-btn" id="b2" onclick="selectScene(2)">2. อินทรอาชีวะ (บิลลี่ง้างไม้)</button>
@@ -167,33 +174,25 @@
       bgAudio.play().then(function() {
         document.getElementById('playPauseBtn').textContent = "⏸ หยุดเพลง";
       }).catch(function() {
-        document.getElementById('songTitleTag').textContent = "⚠️ ยังไม่พบไฟล์ song.mp3 (กดปุ่ม 📁 เลือกไฟล์เพลง .MP3 ได้เลย)";
+        document.getElementById('songTitleTag').textContent = "⚠️ กดปุ่ม 📁 เลือกเพลง .MP3 เพื่อเล่นเพลง";
         document.getElementById('playPauseBtn').textContent = "▶ เล่นเพลง";
       });
     }
 
     function toggleAudioPlay() {
       const btn = document.getElementById('playPauseBtn');
-      if (bgAudio.paused) {
-        bgAudio.play();
-        btn.textContent = "⏸ หยุดเพลง";
-      } else {
-        bgAudio.pause();
-        btn.textContent = "▶ เล่นเพลง";
-      }
+      if (bgAudio.paused) { bgAudio.play(); btn.textContent = "⏸ หยุดเพลง"; }
+      else { bgAudio.pause(); btn.textContent = "▶ เล่นเพลง"; }
     }
 
-    function setAudioVol(v) {
-      bgAudio.volume = parseFloat(v);
-    }
+    function setAudioVol(v) { bgAudio.volume = parseFloat(v); }
 
     function loadCustomSong(e) {
       const file = e.target.files[0];
       if (!file) return;
-      const url = URL.createObjectURL(file);
-      bgAudio.src = url;
+      bgAudio.src = URL.createObjectURL(file);
       bgAudio.play();
-      document.getElementById('songTitleTag').textContent = "🎵 กำลังเล่น: " + file.name;
+      document.getElementById('songTitleTag').textContent = "🎵 " + file.name;
       document.getElementById('playPauseBtn').textContent = "⏸ หยุดเพลง";
     }
     const sceneInfo = new Array(
@@ -205,22 +204,22 @@
       {
         school: "ฉากที่ 1/8 • โดรนแปรอักษร: อินทรอาชีวะ (INTHORN)",
         name: "ดา อินทร (แสดงโดย เป้ อารักษ์)",
-        role: "บทบาท: พี่ใหญ่ผู้นำกลุ่มอินทรอาชีวะ เสื้อช็อปกรมท่า-ยีนส์ ยืนกอดอกคุมเชิงอย่างสุขุม หนักแน่น รักพวกพ้องยิ่งชีพ"
+        role: "พี่ใหญ่ผู้นำกลุ่มอินทรอาชีวะ เสื้อช็อปกรมท่า-ยีนส์ ยืนกอดอกคุมเชิงอย่างสุขุม รักพวกพ้องยิ่งชีพ"
       },
       {
         school: "ฉากที่ 2/8 • โดรนแปรอักษร: อินทรอาชีวะ (INTHORN)",
         name: "บิลลี่ อินทร (แสดงโดย จ๋าย ไททศมิตร)",
-        role: "บทบาท: สายลุยเลือดร้อนแห่งอินทร — ยืนย่อเข่าตั้งท่าเงื้อข้อศอกง้างไม้หน้าสามขึ้นสุดแรง พร้อมชนทุกเมื่อ"
+        role: "สายลุยเลือดร้อนแห่งอินทร — ยืนย่อเข่าตั้งท่าเงื้อข้อศอกง้างไม้หน้าสามขึ้นสุดแรง พร้อมชนทุกเมื่อ"
       },
       {
         school: "ฉากที่ 3/8 • โดรนแปรอักษร: เทคนิคประชาชล (PRACHACHON)",
         name: "โอ๋ ประชาชล (แสดงโดย ภูมิ รังษีธนานนท์)",
-        role: "บทบาท: หัวโจกแห่งเทคนิคประชาชล เสื้อช็อปน้ำเงิน-ดำ ยกแขนตั้งการ์ดนักสู้ยุค 90 ตรงไปตรงมา รักความยุติธรรม"
+        role: "หัวโจกแห่งเทคนิคประชาชล เสื้อช็อปน้ำเงิน-ดำ ยกแขนตั้งการ์ดนักสู้ยุค 90 ตรงไปตรงมา รักความยุติธรรม"
       },
       {
         school: "ฉากที่ 4/8 • โดรนแปรอักษร: กนกอาชีวะ (KANOK)",
         name: "รูแปง กนก (แสดงโดย ทู สิราษฎร์)",
-        role: "บทบาท: มือขวาคนสำคัญแห่งกนกอาชีวะ เสื้อช็อปแดงเลือดหมู คู่ปรับตลอดกาลของอินทร — ง้างไม้คมแฝกเตรียมเปิดศึก"
+        role: "มือขวาคนสำคัญแห่งกนกอาชีวะ เสื้อช็อปแดงเลือดหมู คู่ปรับตลอดกาลของอินทร — ง้างไม้คมแฝกเตรียมเปิดศึก"
       },
       {
         school: "ฉากที่ 5/8 • โดรนแปรอักษร: ประชาชล VS กนก",
@@ -235,7 +234,7 @@
       {
         school: "ฉากที่ 7/8 • โดรนแปรอักษร: บทเรียนราคาแพง",
         name: "ความสูญเสีย: เพื่อนรีบเข้ามาพยุงคนล้มทรุด",
-        role: "ไม่มีใครเป็นผู้ชนะในสงครามศักดิ์ศรี — เพื่อนรีบเข้ามาคุกเข่าประคองร่างเพื่อนที่ล้มทรุดลงกับพื้นด้วยความเจ็บปวด"
+        role: "ไม่มีใครเป็นผู้ชนะในสงครามศักดิ์ศรี — เพื่อนรีบเข้ามาคุกเข่าประคองร่างเพื่อนที่ล้มทรุดลงกับพื้น"
       },
       {
         school: "ฉากที่ 8/8 • โดรนแปรอักษร: อินทร • ประชาชล • กนก • บูรณพนธ์",
@@ -245,7 +244,7 @@
     );
 
     const canvas = document.getElementById('stageCanvas'), ctx = canvas.getContext('2d');
-    const DRONE_COUNT = 2200;
+    const DRONE_COUNT = 2000;
     let drones = new Array();
     let schoolSkyTargets = new Array();
     let stars = new Array();
@@ -269,8 +268,8 @@
         for (let x = 0; x < 760; x += 4) {
           if (img[(y * 760 + x) * 4] > 128) {
             pts.push({
-              x: ((x - 380) / 380) * 1.32,
-              y: yPos - ((y - 100) / 100) * 0.28,
+              x: ((x - 380) / 380) * 1.25,
+              y: yPos - ((y - 100) / 100) * 0.26,
               z: -0.25,
               hue: y < 100 ? hue1 : hue2
             });
@@ -283,9 +282,9 @@
     function buildSchoolDroneShow() {
       schoolSkyTargets = new Array();
       const intro = sampleSchoolText("4 KINGS", "อาชีวะยุค 90", 0.25, 42, 0);
-      for (let c = 0; c < 360; c++) {
-        const f = c / 360;
-        intro.push({ x: -0.62 + f * 1.24, y: 0.65 + Math.abs(Math.sin(f * Math.PI * 2.5)) * 0.22, z: -0.2, hue: 45 });
+      for (let c = 0; c < 340; c++) {
+        const f = c / 340;
+        intro.push({ x: -0.60 + f * 1.20, y: 0.64 + Math.abs(Math.sin(f * Math.PI * 2.5)) * 0.20, z: -0.2, hue: 45 });
       }
       schoolSkyTargets.push(intro);
       schoolSkyTargets.push(sampleSchoolText("อินทรอาชีวะ", "INTHORN TECHNICAL", 0.66, 215, 45));
@@ -494,14 +493,49 @@
       return prims;
     }
 
-    let curIdx = 0;
-    let switchTime = 0;
-    let autoCycle = true;
+    let curIdx = 0, switchTime = 0, autoCycle = true;
+    let yaw = 0.22, pitch = 0.12, zoom = 1.0;
+    let isDrag = false, lx = 0, ly = 0, pinchDist = 0;
 
-    let yaw = 0.22, pitch = 0.12, zoom = 1.0, isDrag = false, lx = 0, ly = 0;
-    canvas.addEventListener('pointerdown', function(e) { isDrag = true; lx = e.clientX; ly = e.clientY; });
-    window.addEventListener('pointerup', function() { isDrag = false; });
-    window.addEventListener('pointermove', function(e) {
+    // รองรับทั้งเมาส์บนคอม และนิ้วลากหมุน + จีบ 2 นิ้วซูมบนมือถือ
+    canvas.addEventListener('touchstart', function(e) {
+      if (e.touches.length === 1) {
+        isDrag = true;
+        lx = e.touches[0].clientX;
+        ly = e.touches[0].clientY;
+      } else if (e.touches.length === 2) {
+        isDrag = false;
+        pinchDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchmove', function(e) {
+      e.preventDefault();
+      if (e.touches.length === 1 && isDrag) {
+        const tx = e.touches[0].clientX, ty = e.touches[0].clientY;
+        yaw += (tx - lx) * 0.01;
+        pitch = Math.max(-0.45, Math.min(0.65, pitch + (ty - ly) * 0.008));
+        lx = tx; ly = ty;
+      } else if (e.touches.length === 2) {
+        const newDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        if (pinchDist > 0) {
+          zoom = Math.max(0.55, Math.min(2.1, zoom * (newDist / pinchDist)));
+        }
+        pinchDist = newDist;
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', function() { isDrag = false; pinchDist = 0; });
+
+    canvas.addEventListener('mousedown', function(e) { isDrag = true; lx = e.clientX; ly = e.clientY; });
+    window.addEventListener('mouseup', function() { isDrag = false; });
+    window.addEventListener('mousemove', function(e) {
       if (!isDrag) return;
       yaw += (e.clientX - lx) * 0.008;
       pitch = Math.max(-0.45, Math.min(0.65, pitch + (e.clientY - ly) * 0.006));
@@ -526,6 +560,12 @@
         if (btn) btn.classList.toggle('active', i === idx);
       }
 
+      // เลื่อนแถบปุ่มด้านล่างบนมือถือให้ปุ่มที่เลือกอยู่ตรงกลางอัตโนมัติ
+      const activeBtn = document.getElementById('b' + idx);
+      if (activeBtn && activeBtn.scrollIntoView) {
+        activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }
+
       const banner = document.getElementById('charBanner');
       banner.style.opacity = '0';
       banner.style.transform = 'translate(-50%, 10px)';
@@ -543,10 +583,10 @@
     function spawnClashSparks() {
       const cols = new Array('#fde047', '#f59e0b', '#ef4444', '#ffffff');
       const cx = canvas.width * 0.5;
-      const cy = canvas.height * 0.44;
-      for (let p = 0; p < 50; p++) {
+      const cy = canvas.height * 0.42;
+      for (let p = 0; p < 45; p++) {
         const a = Math.random() * Math.PI * 2;
-        const spd = 2.5 + Math.random() * 6;
+        const spd = 2.5 + Math.random() * 5.5;
         impactSparks.push({ x: cx, y: cy, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, life: 1.0, col: cols[p % cols.length] });
       }
     }
@@ -561,7 +601,7 @@
       }
 
       stars = new Array();
-      for (let s = 0; s < 220; s++) {
+      for (let s = 0; s < 200; s++) {
         stars.push({ x: Math.random() * canvas.width, y: Math.random() * canvas.height * 0.72, r: 0.6 + Math.random() * 1.4, p: Math.random() * 6.28 });
       }
       switchTime = performance.now();
@@ -602,6 +642,7 @@
 
       const tSec = now * 0.001;
       const w = canvas.width, h = canvas.height;
+      const isPortrait = h > w;
 
       if (autoCycle && (now - switchTime) > 5500) {
         selectScene((curIdx + 1) % 9);
@@ -625,9 +666,10 @@
 
       const cY = Math.cos(yaw), sY = Math.sin(yaw);
       const cX = Math.cos(pitch), sX = Math.sin(pitch);
-      const scale = Math.min(w, h) * 0.56 * zoom;
+      const baseScale = isPortrait ? w * 0.88 : Math.min(w, h) * 0.56;
+      const scale = baseScale * zoom;
       const cx = w / 2;
-      const cy = h * 0.42;
+      const cy = isPortrait ? h * 0.44 : h * 0.42;
 
       function proj3D(px, py, pz) {
         const x1 = px * cY - pz * sY;
@@ -664,7 +706,7 @@
 
         const pt = proj3D(d.x, d.y + Math.sin(tSec * 4 + d.ph) * 0.006, d.z);
         if (pt.persp > 0) {
-          const r = Math.max(1.0, 2.0 * pt.persp * Math.sqrt(zoom));
+          const r = Math.max(0.95, (isPortrait ? 1.55 : 2.0) * pt.persp * Math.sqrt(zoom));
           ctx.fillStyle = 'hsla(' + d.hue + ', 96%, 72%, 0.88)';
           ctx.beginPath(); ctx.arc(pt.sx, pt.sy, r, 0, Math.PI * 2); ctx.fill();
         }
