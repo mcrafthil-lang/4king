@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>4 KINGS — 3D Drone Show &amp; Embedded Audio</title>
+  <style>
+    :root {
+      --gold: #f59e0b;
+      --amber: #fde047;
+      --crimson: #dc2626;
+      --dark: #07060a;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+    body {
+      width: 100vw; height: 100vh; overflow: hidden;
+      background: radial-gradient(circle at 50% 38%, #26120e 0%, #0d0a12 65%, #030204 100%);
+      font-family: 'Impact', 'Segoe UI', sans-serif; color: #f8fafc;
+    }
+    canvas#stageCanvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; cursor: grab; }
+    canvas#stageCanvas:active { cursor: grabbing; }
+
+    /* หน้าปกปลดล็อกเสียงเพลงอัตโนมัติ (Browser บังคับให้คลิก 1 ครั้งก่อนเล่น MP3) */
+    #startGate {
+      position: fixed; inset: 0; z-index: 100;
+      background: radial-gradient(circle at 50% 45%, #2b0f0c, #07060a 85%);
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      text-align: center; padding: 20px; transition: opacity 0.7s ease;
+    }
+    #startGate.hidden { opacity: 0; pointer-events: none; }
+    .gate-title { font-size: clamp(2.4rem, 6vw, 4.2rem); color: var(--amber); letter-spacing: 3px; text-shadow: 4px 4px 0 #000; }
+    .gate-sub { font-family: 'Segoe UI', sans-serif; font-size: 0.95rem; color: #cbd5e1; margin: 8px 0 26px; }
+    .launch-btn {
+      padding: 15px 42px; font-size: 1.1rem; font-weight: 700; letter-spacing: 2px;
+      border: 2px solid var(--amber); border-radius: 50px;
+      background: linear-gradient(135deg, #dc2626, #991b1b); color: #fff;
+      cursor: pointer; box-shadow: 0 0 30px rgba(220, 38, 38, 0.7);
+      font-family: 'Segoe UI', sans-serif; transition: 0.25s;
+    }
+    .launch-btn:hover { transform: scale(1.06); box-shadow: 0 0 45px var(--gold); }
+
+    .hud-top {
+      position: fixed; top: 12px; left: 18px; right: 18px; z-index: 10;
+      display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none;
+    }
+    .show-badge {
+      background: rgba(10, 8, 14, 0.85); backdrop-filter: blur(10px);
+      border: 1px solid rgba(245, 158, 11, 0.55); border-left: 4px solid var(--crimson);
+      border-radius: 10px; padding: 8px 14px;
+    }
+    .show-badge .tag { font-family: 'Segoe UI', sans-serif; font-size: 0.65rem; letter-spacing: 2.5px; color: var(--amber); font-weight: 700; }
+    .show-badge h1 { font-size: 1.15rem; letter-spacing: 1px; color: #fff; margin-top: 2px; }
+
+    .top-ctrls { pointer-events: auto; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+    .ctrl-pill {
+      background: rgba(10, 8, 14, 0.88); backdrop-filter: blur(10px);
+      border: 1px solid rgba(245, 158, 11, 0.45); color: var(--amber);
+      padding: 7px 12px; border-radius: 6px; font-size: 0.74rem; font-weight: 700;
+      font-family: 'Segoe UI', sans-serif; cursor: pointer; transition: 0.2s;
+    }
+    .ctrl-pill:hover { background: rgba(245, 158, 11, 0.25); color: #fff; }
+    .vol-box {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(10, 8, 14, 0.88); border: 1px solid rgba(245, 158, 11, 0.45);
+      padding: 6px 10px; border-radius: 6px; font-family: 'Segoe UI', sans-serif; font-size: 0.72rem;
+    }
+    .vol-box input { width: 65px; accent-color: var(--gold); cursor: pointer; }
+    .char-banner {
+      position: fixed; bottom: 86px; left: 50%; transform: translateX(-50%); z-index: 12;
+      max-width: 740px; width: 92%;
+      background: linear-gradient(135deg, rgba(16, 12, 20, 0.92), rgba(34, 10, 12, 0.92));
+      backdrop-filter: blur(14px);
+      border: 1.5px solid rgba(245, 158, 11, 0.65); border-bottom: 4px solid var(--crimson);
+      border-radius: 14px; padding: 12px 20px; text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    .school-tag {
+      display: inline-block; background: rgba(220, 38, 38, 0.28); border: 1px solid var(--crimson);
+      color: #fca5a5; font-family: 'Segoe UI', sans-serif; font-size: 0.7rem;
+      font-weight: 700; letter-spacing: 2px; padding: 2px 10px; border-radius: 4px;
+    }
+    .char-name {
+      font-size: clamp(1.3rem, 3vw, 1.9rem); color: var(--amber);
+      letter-spacing: 1px; margin: 4px 0 3px; text-shadow: 2px 2px 0 #000;
+    }
+    .char-role {
+      font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 0.86rem;
+      color: #e2e8f0; line-height: 1.5;
+    }
+
+    .dock-bar {
+      position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 15;
+      max-width: 96vw; display: flex; gap: 5px; flex-wrap: wrap; justify-content: center;
+      background: rgba(10, 8, 14, 0.92); backdrop-filter: blur(12px);
+      border: 1px solid rgba(245, 158, 11, 0.4); padding: 6px 12px; border-radius: 16px;
+    }
+    .char-btn {
+      padding: 5px 10px; border-radius: 50px; border: 1px solid rgba(255,255,255,0.22);
+      background: transparent; color: #cbd5e1; font-size: 0.72rem; font-weight: 600;
+      font-family: 'Segoe UI', sans-serif; cursor: pointer; transition: 0.2s; white-space: nowrap;
+    }
+    .char-btn.active, .char-btn:hover {
+      background: linear-gradient(135deg, #f59e0b, #dc2626); color: #fff;
+      border-color: #fde047; box-shadow: 0 0 12px rgba(245, 158, 11, 0.5);
+    }
+  </style>
+</head>
+<body>
+  <!-- ตัวเล่นเพลงที่ฝังไว้ในเว็บ (เอาไฟล์เพลงมาวางคู่กับ index.html แล้วตั้งชื่อว่า song.mp3) -->
+  <audio id="bgAudio" loop preload="auto">
+    <source src="song.mp3" type="audio/mpeg">
+  </audio>
+  <input type="file" id="audioPicker" accept="audio/*" style="display:none" onchange="loadCustomSong(event)">
+
+  <!-- หน้าปกเข้าสู่โชว์ (คลิก 1 ครั้งเพื่อเริ่มเล่นเพลง MP3 อัตโนมัติ) -->
+  <div id="startGate">
+    <div class="gate-title">4 KINGS อาชีวะยุค 90</div>
+    <p class="gate-sub">3D Drone Light Show &amp; Full-Body Action &bull; พร้อมระบบเพลงประกอบในเว็บ</p>
+    <button class="launch-btn" onclick="enterShow()">▶ เริ่มการแสดง &amp; เล่นเพลง</button>
+  </div>
+
+  <canvas id="stageCanvas"></canvas>
+
+  <div class="hud-top">
+    <div class="show-badge">
+      <div class="tag" id="songTitleTag">🎵 กำลังเล่น: song.mp3 (หรือกดเลือกเพลงด้านขวา)</div>
+      <h1>4 KINGS อาชีวะยุค 90 — 4 สถาบันระดับตำนาน 👑⚙️</h1>
+    </div>
+    <div class="top-ctrls">
+      <button class="ctrl-pill" onclick="document.getElementById('audioPicker').click()">📁 เลือกไฟล์เพลง .MP3</button>
+      <button class="ctrl-pill" id="playPauseBtn" onclick="toggleAudioPlay()">⏸ หยุดเพลง</button>
+      <div class="vol-box">
+        <span>🔊</span>
+        <input type="range" min="0" max="1" step="0.05" value="0.8" oninput="setAudioVol(this.value)">
+      </div>
+      <button class="ctrl-pill" id="autoBtn" onclick="toggleAuto()">⏸ หยุดสลับฉาก</button>
+    </div>
+  </div>
+
+  <div class="char-banner" id="charBanner">
+    <div class="school-tag" id="cSchool">OPENING INTRO &bull; 4 KINGS อาชีวะยุค 90</div>
+    <div class="char-name" id="cName">4 KINGS (ตราเปิดเรื่องระดับตำนาน)</div>
+    <div class="char-role" id="cRole">
+      ปฐมบทแห่งศักดิ์ศรีอาชีวะยุค 90 — อินทรอาชีวะ, ประชาชล, กนกอาชีวะ และ บูรณพนธ์ (ลากหมุนดูโมเดล 3 มิติได้ 360°)
+    </div>
+  </div>
+
+  <div class="dock-bar">
+    <button class="char-btn active" id="b0" onclick="selectScene(0)">เปิดฉาก: 4 KINGS</button>
+    <button class="char-btn" id="b1" onclick="selectScene(1)">1. อินทรอาชีวะ (ดา)</button>
+    <button class="char-btn" id="b2" onclick="selectScene(2)">2. อินทรอาชีวะ (บิลลี่ง้างไม้)</button>
+    <button class="char-btn" id="b3" onclick="selectScene(3)">3. เทคนิคประชาชล (โอ๋)</button>
+    <button class="char-btn" id="b4" onclick="selectScene(4)">4. กนกอาชีวะ (รูแปงง้างไม้)</button>
+    <button class="char-btn" id="b5" onclick="selectScene(5)">5. ปะทะ: กระโดดถีบสวน!</button>
+    <button class="char-btn" id="b6" onclick="selectScene(6)">6. ตะลุมบอน: ง้างไม้ &amp; คนล้ม!</button>
+    <button class="char-btn" id="b7" onclick="selectScene(7)">7. สูญเสีย: พยุงคนล้ม</button>
+    <button class="char-btn" id="b8" onclick="selectScene(8)">8. บทสรุป 4 สถาบัน</button>
+  </div>
+
+  <script>
+    const bgAudio = document.getElementById('bgAudio');
+    bgAudio.volume = 0.8;
+
+    function enterShow() {
+      document.getElementById('startGate').classList.add('hidden');
+      bgAudio.play().then(function() {
+        document.getElementById('playPauseBtn').textContent = "⏸ หยุดเพลง";
+      }).catch(function() {
+        document.getElementById('songTitleTag').textContent = "⚠️ ยังไม่พบไฟล์ song.mp3 (กดปุ่ม 📁 เลือกไฟล์เพลง .MP3 ได้เลย)";
+        document.getElementById('playPauseBtn').textContent = "▶ เล่นเพลง";
+      });
+    }
+
+    function toggleAudioPlay() {
+      const btn = document.getElementById('playPauseBtn');
+      if (bgAudio.paused) {
+        bgAudio.play();
+        btn.textContent = "⏸ หยุดเพลง";
+      } else {
+        bgAudio.pause();
+        btn.textContent = "▶ เล่นเพลง";
+      }
+    }
+
+    function setAudioVol(v) {
+      bgAudio.volume = parseFloat(v);
+    }
+
+    function loadCustomSong(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      bgAudio.src = url;
+      bgAudio.play();
+      document.getElementById('songTitleTag').textContent = "🎵 กำลังเล่น: " + file.name;
+      document.getElementById('playPauseBtn').textContent = "⏸ หยุดเพลง";
+    }
+    const sceneInfo = new Array(
+      {
+        school: "OPENING INTRO • 4 KINGS อาชีวะยุค 90",
+        name: "4 KINGS (ตราเปิดเรื่องระดับตำนาน)",
+        role: "ปฐมบทแห่งศักดิ์ศรีอาชีวะยุค 90 — อินทรอาชีวะ, ประชาชล, กนกอาชีวะ และ บูรณพนธ์"
+      },
+      {
+        school: "ฉากที่ 1/8 • โดรนแปรอักษร: อินทรอาชีวะ (INTHORN)",
+        name: "ดา อินทร (แสดงโดย เป้ อารักษ์)",
+        role: "บทบาท: พี่ใหญ่ผู้นำกลุ่มอินทรอาชีวะ เสื้อช็อปกรมท่า-ยีนส์ ยืนกอดอกคุมเชิงอย่างสุขุม หนักแน่น รักพวกพ้องยิ่งชีพ"
+      },
+      {
+        school: "ฉากที่ 2/8 • โดรนแปรอักษร: อินทรอาชีวะ (INTHORN)",
+        name: "บิลลี่ อินทร (แสดงโดย จ๋าย ไททศมิตร)",
+        role: "บทบาท: สายลุยเลือดร้อนแห่งอินทร — ยืนย่อเข่าตั้งท่าเงื้อข้อศอกง้างไม้หน้าสามขึ้นสุดแรง พร้อมชนทุกเมื่อ"
+      },
+      {
+        school: "ฉากที่ 3/8 • โดรนแปรอักษร: เทคนิคประชาชล (PRACHACHON)",
+        name: "โอ๋ ประชาชล (แสดงโดย ภูมิ รังษีธนานนท์)",
+        role: "บทบาท: หัวโจกแห่งเทคนิคประชาชล เสื้อช็อปน้ำเงิน-ดำ ยกแขนตั้งการ์ดนักสู้ยุค 90 ตรงไปตรงมา รักความยุติธรรม"
+      },
+      {
+        school: "ฉากที่ 4/8 • โดรนแปรอักษร: กนกอาชีวะ (KANOK)",
+        name: "รูแปง กนก (แสดงโดย ทู สิราษฎร์)",
+        role: "บทบาท: มือขวาคนสำคัญแห่งกนกอาชีวะ เสื้อช็อปแดงเลือดหมู คู่ปรับตลอดกาลของอินทร — ง้างไม้คมแฝกเตรียมเปิดศึก"
+      },
+      {
+        school: "ฉากที่ 5/8 • โดรนแปรอักษร: ประชาชล VS กนก",
+        name: "จังหวะเดือด: กระโดดถีบยอดอก & ผงะหงายหลัง!",
+        role: "การปะทะแบบถึงลูกถึงคน ฝ่ายประชาชลลอยตัวถีบเข้าเต็มอกจนฝั่งกนกเสียหลักเอนหลังผงะถอย"
+      },
+      {
+        school: "ฉากที่ 6/8 • โดรนแปรอักษร: ศึกอาชีวะยุค 90",
+        name: "ศึกตัดสิน: คนยืนง้างไม้ & ร่างคนล้มนอนกับพื้น!",
+        role: "ท่ามกลางความชุลมุน ฝ่ายหนึ่งเงื้อไม้ขึ้นสูงเตรียมฟาดซ้ำ ขณะที่คู่ต่อสู้พลาดท่าล้มนอนงอเข่าลงกับพื้นถนน"
+      },
+      {
+        school: "ฉากที่ 7/8 • โดรนแปรอักษร: บทเรียนราคาแพง",
+        name: "ความสูญเสีย: เพื่อนรีบเข้ามาพยุงคนล้มทรุด",
+        role: "ไม่มีใครเป็นผู้ชนะในสงครามศักดิ์ศรี — เพื่อนรีบเข้ามาคุกเข่าประคองร่างเพื่อนที่ล้มทรุดลงกับพื้นด้วยความเจ็บปวด"
+      },
+      {
+        school: "ฉากที่ 8/8 • โดรนแปรอักษร: อินทร • ประชาชล • กนก • บูรณพนธ์",
+        name: "บทสรุป 4 สถาบัน: วางไม้ลง... เหลือไว้เพียงมิตรภาพ",
+        role: "บทเรียนราคาแพงของวัยรุ่นยุค 90 สุดท้ายทุกสถาบันวางอาวุธลง ยืนหยัดเคียงข้างกันในฐานะตำนาน 4 KINGS"
+      }
+    );
+
+    const canvas = document.getElementById('stageCanvas'), ctx = canvas.getContext('2d');
+    const DRONE_COUNT = 2200;
+    let drones = new Array();
+    let schoolSkyTargets = new Array();
+    let stars = new Array();
+    let impactSparks = new Array();
+
+    function sampleSchoolText(line1, line2, yPos, hue1, hue2) {
+      const off = document.createElement('canvas');
+      off.width = 760; off.height = 200;
+      const g = off.getContext('2d');
+      g.fillStyle = '#000'; g.fillRect(0, 0, 760, 200);
+      g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '900 72px Impact, Tahoma, sans-serif';
+      g.fillText(line1, 380, line2 ? 64 : 100);
+      if (line2) {
+        g.font = 'bold 38px Tahoma, sans-serif';
+        g.fillText(line2, 380, 148);
+      }
+      const img = g.getImageData(0, 0, 760, 200).data;
+      const pts = new Array();
+      for (let y = 0; y < 200; y += 4) {
+        for (let x = 0; x < 760; x += 4) {
+          if (img[(y * 760 + x) * 4] > 128) {
+            pts.push({
+              x: ((x - 380) / 380) * 1.32,
+              y: yPos - ((y - 100) / 100) * 0.28,
+              z: -0.25,
+              hue: y < 100 ? hue1 : hue2
+            });
+          }
+        }
+      }
+      return pts;
+    }
+
+    function buildSchoolDroneShow() {
+      schoolSkyTargets = new Array();
+      const intro = sampleSchoolText("4 KINGS", "อาชีวะยุค 90", 0.25, 42, 0);
+      for (let c = 0; c < 360; c++) {
+        const f = c / 360;
+        intro.push({ x: -0.62 + f * 1.24, y: 0.65 + Math.abs(Math.sin(f * Math.PI * 2.5)) * 0.22, z: -0.2, hue: 45 });
+      }
+      schoolSkyTargets.push(intro);
+      schoolSkyTargets.push(sampleSchoolText("อินทรอาชีวะ", "INTHORN TECHNICAL", 0.66, 215, 45));
+      schoolSkyTargets.push(sampleSchoolText("อินทรอาชีวะ", "INTHORN FIGHTER", 0.66, 215, 15));
+      schoolSkyTargets.push(sampleSchoolText("เทคนิคประชาชล", "PRACHACHON TECH", 0.66, 198, 45));
+      schoolSkyTargets.push(sampleSchoolText("กนกอาชีวะ", "KANOK TECHNICAL", 0.66, 0, 45));
+      schoolSkyTargets.push(sampleSchoolText("ประชาชล VS กนก", "PRACHACHON VS KANOK", 0.68, 198, 0));
+      schoolSkyTargets.push(sampleSchoolText("ศึกอาชีวะยุค 90", "INTHORN • KANOK • PRACHACHON", 0.68, 45, 0));
+      schoolSkyTargets.push(sampleSchoolText("อินทรอาชีวะ", "บทเรียนราคาแพง", 0.68, 215, 45));
+      schoolSkyTargets.push(sampleSchoolText("อินทร • ประชาชล", "กนก • บูรณพนธ์ (4 KINGS)", 0.68, 45, 0));
+    }
+
+    function pushLimb3D(primitives, p1, p2, rBase, rTip, col1, col2, isWood) {
+      primitives.push({ type: 'taperedLimb', p1: p1, p2: p2, r1: rBase, r2: rTip, c1: col1, c2: col2, isWood: isWood || false });
+    }
+    function pushBall3D(primitives, center, radius, col1, col2) {
+      primitives.push({ type: 'ball', c: center, r: radius, c1: col1, c2: col2 });
+    }
+    function addRealisticHuman3D(primitives, cfg) {
+      const d = cfg.dir || 1;
+      const skin1 = '#eab676', skin2 = '#b87d3e';
+      const jeans1 = '#2563eb', jeans2 = '#1e3a8a';
+      const shoe1 = '#f8fafc', shoe2 = '#64748b';
+      const wood1 = '#f59e0b', wood2 = '#78350f';
+
+      function toWorld(lx, ly, lz, tilt, yShift) {
+        const ct = Math.cos(tilt), st = Math.sin(tilt);
+        return {
+          x: cfg.x + (lx * ct - ly * st),
+          y: cfg.y + (ly * ct + lx * st) + yShift,
+          z: cfg.z + lz
+        };
+      }
+
+      if (cfg.pose === 'fallen') {
+        const gy = cfg.y - 0.35;
+        pushBall3D(primitives, { x: cfg.x - 0.32 * d, y: gy + 0.055, z: cfg.z }, 0.058, skin1, skin2);
+        pushBall3D(primitives, { x: cfg.x - 0.34 * d, y: gy + 0.068, z: cfg.z - 0.01 }, 0.062, cfg.hairColor, '#09090b');
+        pushLimb3D(primitives, { x: cfg.x - 0.27 * d, y: gy + 0.05, z: cfg.z }, { x: cfg.x - 0.22 * d, y: gy + 0.05, z: cfg.z }, 0.028, 0.032, skin1, skin2);
+
+        pushLimb3D(primitives, { x: cfg.x - 0.22 * d, y: gy + 0.055, z: cfg.z }, { x: cfg.x - 0.05 * d, y: gy + 0.045, z: cfg.z }, 0.082, 0.066, cfg.shopColor, cfg.shopDark);
+        pushLimb3D(primitives, { x: cfg.x - 0.05 * d, y: gy + 0.045, z: cfg.z }, { x: cfg.x + 0.06 * d, y: gy + 0.04, z: cfg.z }, 0.066, 0.068, jeans1, jeans2);
+
+        const sh = { x: cfg.x - 0.19 * d, y: gy + 0.06, z: cfg.z + 0.07 };
+        const elb = { x: cfg.x - 0.08 * d, y: gy + 0.04, z: cfg.z + 0.13 };
+        const hnd = { x: cfg.x + 0.03 * d, y: gy + 0.02, z: cfg.z + 0.10 };
+        pushLimb3D(primitives, sh, elb, 0.034, 0.028, cfg.shopColor, cfg.shopDark);
+        pushLimb3D(primitives, elb, hnd, 0.026, 0.022, skin1, skin2);
+
+        const hip1 = { x: cfg.x + 0.06 * d, y: gy + 0.04, z: cfg.z + 0.04 };
+        const knee1 = { x: cfg.x + 0.21 * d, y: gy + 0.09, z: cfg.z + 0.08 };
+        const ank1 = { x: cfg.x + 0.34 * d, y: gy + 0.03, z: cfg.z + 0.06 };
+        pushLimb3D(primitives, hip1, knee1, 0.048, 0.038, jeans1, jeans2);
+        pushLimb3D(primitives, knee1, ank1, 0.036, 0.028, jeans1, jeans2);
+        pushBall3D(primitives, { x: ank1.x + 0.03 * d, y: gy + 0.035, z: ank1.z }, 0.036, shoe1, shoe2);
+
+        const hip2 = { x: cfg.x + 0.06 * d, y: gy + 0.04, z: cfg.z - 0.04 };
+        const knee2 = { x: cfg.x + 0.22 * d, y: gy + 0.035, z: cfg.z - 0.07 };
+        const ank2 = { x: cfg.x + 0.37 * d, y: gy + 0.03, z: cfg.z - 0.08 };
+        pushLimb3D(primitives, hip2, knee2, 0.048, 0.038, jeans1, jeans2);
+        pushLimb3D(primitives, knee2, ank2, 0.036, 0.028, jeans1, jeans2);
+        pushBall3D(primitives, { x: ank2.x + 0.03 * d, y: gy + 0.035, z: ank2.z }, 0.036, shoe1, shoe2);
+        return;
+      }
+
+      let tilt = 0, yShift = 0;
+      if (cfg.pose === 'knockback') { tilt = -0.38 * d; yShift = -0.02; }
+      else if (cfg.pose === 'jumpKick') { tilt = -0.24 * d; yShift = 0.16; }
+      else if (cfg.pose === 'kneelHurt') { tilt = 0.34 * d; yShift = -0.15; }
+      else if (cfg.pose === 'helpFriend') { tilt = 0.28 * d; yShift = -0.04; }
+
+      const pelvis = toWorld(0, -0.02, 0, tilt, yShift);
+      const waist  = toWorld(0, 0.06, 0, tilt, yShift);
+      const chest  = toWorld(0, 0.19, 0, tilt, yShift);
+      const neckB  = toWorld(0, 0.22, 0, tilt, yShift);
+      const neckT  = toWorld(0.01 * d, 0.26, 0, tilt, yShift);
+      const headC  = toWorld(0.015 * d, 0.32, 0, tilt, yShift);
+      const hairC  = toWorld(-0.015 * d, 0.335, 0, tilt, yShift);
+
+      pushLimb3D(primitives, pelvis, waist, 0.068, 0.062, jeans1, jeans2);
+      pushLimb3D(primitives, waist, chest, 0.064, 0.086, cfg.shopColor, cfg.shopDark);
+      pushBall3D(primitives, neckB, 0.046, '#f8fafc', '#cbd5e1');
+      pushLimb3D(primitives, neckB, neckT, 0.028, 0.026, skin1, skin2);
+      pushBall3D(primitives, headC, 0.058, skin1, skin2);
+      pushBall3D(primitives, hairC, 0.062, cfg.hairColor, '#09090b');
+
+      const hipL = toWorld(0, -0.02, 0.048, tilt, yShift);
+      const hipR = toWorld(0, -0.02, -0.048, tilt, yShift);
+
+      if (cfg.pose === 'jumpKick') {
+        const kneeL = toWorld(0.22 * d, 0.03, 0.045, tilt, yShift);
+        const ankL  = toWorld(0.43 * d, 0.08, 0.04, tilt, yShift);
+        pushLimb3D(primitives, hipL, kneeL, 0.048, 0.038, jeans1, jeans2);
+        pushLimb3D(primitives, kneeL, ankL, 0.036, 0.028, jeans1, jeans2);
+        pushBall3D(primitives, { x: ankL.x + 0.03 * d, y: ankL.y, z: ankL.z }, 0.038, shoe1, shoe2);
+
+        const kneeR = toWorld(0.05 * d, -0.14, -0.048, tilt, yShift);
+        const ankR  = toWorld(-0.08 * d, -0.22, -0.048, tilt, yShift);
+        pushLimb3D(primitives, hipR, kneeR, 0.048, 0.038, jeans1, jeans2);
+        pushLimb3D(primitives, kneeR, ankR, 0.036, 0.028, jeans1, jeans2);
+        pushBall3D(primitives, ankR, 0.036, shoe1, shoe2);
+      } else if (cfg.pose === 'kneelHurt') {
+        const kneeL = toWorld(0.14 * d, -0.08, 0.055, 0, 0);
+        const ankL  = toWorld(0.14 * d, -0.22, 0.055, 0, 0);
+        const kneeR = toWorld(-0.04 * d, -0.22, -0.055, 0, 0);
+        const ankR  = toWorld(-0.18 * d, -0.22, -0.055, 0, 0);
+        pushLimb3D(primitives, hipL, kneeL, 0.048, 0.038, jeans1, jeans2);
+        pushLimb3D(primitives, kneeL, ankL, 0.036, 0.028, jeans1, jeans2);
+        pushBall3D(primitives, { x: ankL.x + 0.03 * d, y: ankL.y, z: ankL.z }, 0.036, shoe1, shoe2);
+        pushLimb3D(primitives, hipR, kneeR, 0.048, 0.038, jeans1, jeans2);
+        pushLimb3D(primitives, kneeR, ankR, 0.036, 0.028, jeans1, jeans2);
+      } else {
+        const bend = (cfg.pose === 'raiseStick' || cfg.pose === 'block') ? 0.04 : 0.01;
+        const kneeL = toWorld((0.08 + bend) * d, -0.19, 0.052, 0, 0);
+        const ankL  = toWorld(0.11 * d, -0.36, 0.052, 0, 0);
+        const kneeR = toWorld((-0.06 + bend) * d, -0.19, -0.052, 0, 0);
+        const ankR  = toWorld(-0.11 * d, -0.36, -0.052, 0, 0);
+
+        pushLimb3D(primitives, hipL, kneeL, 0.048, 0.038, jeans1, jeans2);
+        pushLimb3D(primitives, kneeL, ankL, 0.036, 0.028, jeans1, jeans2);
+        pushBall3D(primitives, { x: ankL.x + 0.03 * d, y: ankL.y, z: ankL.z }, 0.038, shoe1, shoe2);
+
+        pushLimb3D(primitives, hipR, kneeR, 0.048, 0.038, jeans1, jeans2);
+        pushLimb3D(primitives, kneeR, ankR, 0.036, 0.028, jeans1, jeans2);
+        pushBall3D(primitives, { x: ankR.x + 0.03 * d, y: ankR.y, z: ankR.z }, 0.038, shoe1, shoe2);
+      }
+
+      const shL = toWorld(0, 0.19, 0.095, tilt, yShift);
+      const shR = toWorld(0, 0.19, -0.095, tilt, yShift);
+
+      if (cfg.pose === 'raiseStick') {
+        const elbR = toWorld(-0.04 * d, 0.31, -0.09, tilt, yShift);
+        const wriR = toWorld(-0.05 * d, 0.41, -0.03, tilt, yShift);
+        pushLimb3D(primitives, shR, elbR, 0.036, 0.030, cfg.shopColor, cfg.shopDark);
+        pushLimb3D(primitives, elbR, wriR, 0.028, 0.022, skin1, skin2);
+
+        const elbL = toWorld(0.11 * d, 0.21, 0.09, tilt, yShift);
+        const wriL = toWorld(0.22 * d, 0.23, 0.07, tilt, yShift);
+        pushLimb3D(primitives, shL, elbL, 0.036, 0.030, cfg.shopColor, cfg.shopDark);
+        pushLimb3D(primitives, elbL, wriL, 0.028, 0.022, skin1, skin2);
+
+        const stickEnd = toWorld(-0.46 * d, 0.54, 0.02, tilt, yShift);
+        pushLimb3D(primitives, wriR, stickEnd, 0.020, 0.022, wood1, wood2, true);
+      } else if (cfg.pose === 'block') {
+        const elbL = toWorld(0.10 * d, 0.16, 0.08, tilt, yShift);
+        const wriL = toWorld(0.15 * d, 0.30, 0.05, tilt, yShift);
+        const elbR = toWorld(0.09 * d, 0.15, -0.08, tilt, yShift);
+        const wriR = toWorld(0.13 * d, 0.28, -0.05, tilt, yShift);
+        pushLimb3D(primitives, shL, elbL, 0.036, 0.030, cfg.shopColor, cfg.shopDark);
+        pushLimb3D(primitives, elbL, wriL, 0.028, 0.022, skin1, skin2);
+        pushLimb3D(primitives, shR, elbR, 0.036, 0.030, cfg.shopColor, cfg.shopDark);
+        pushLimb3D(primitives, elbR, wriR, 0.028, 0.022, skin1, skin2);
+      } else if (cfg.pose === 'helpFriend') {
+        const elbL = toWorld(0.12 * d, 0.10, 0.07, tilt, yShift);
+        const wriL = toWorld(0.24 * d, 0.02, 0.05, tilt, yShift);
+        const elbR = toWorld(0.11 * d, 0.11, -0.07, tilt, yShift);
+        const wriR = toWorld(0.22 * d, 0.04, -0.05, tilt, yShift);
+        pushLimb3D(primitives, shL, elbL, 0.036, 0.030, cfg.shopColor, cfg.shopDark);
+        pushLimb3D(primitives, elbL, wriL, 0.028, 0.022, skin1, skin2);
+        pushLimb3D(primitives, shR, elbR, 0.036, 0.030, cfg.shopColor, cfg.shopDark);
+        pushLimb3D(primitives, elbR, wriR, 0.028, 0.022, skin1, skin2);
+      } else if (cfg.pose === 'kneelHurt') {
+        const elbL = toWorld(0.02 * d, 0.08, 0.09, tilt, yShift);
+        const wriL = toWorld(0.09 * d, 0.04, 0.02, tilt, yShift);
+        const elbR = toWorld(0.02 * d, 0.08, -0.09, tilt, yShift);
+        const wriR = toWorld(0.09 * d, 0.04, -0.02, tilt, yShift);
+        pushLimb3D(primitives, shL, elbL, 0.036, 0.030, cfg.shopColor, cfg.shopDark);
+        pushLimb3D(primitives, elbL, wriL, 0.028, 0.022, skin1, skin2);
+        pushLimb3D(primitives, shR, elbR, 0.036, 0.030, cfg.shopColor, cfg.shopDark);
+        pushLimb3D(primitives, elbR, wriR, 0.028, 0.022, skin1, skin2);
+      } else {
+        const elbL = toWorld(0.04 * d, 0.09, 0.10, tilt, yShift);
+        const wriL = toWorld(0.09 * d, 0.12, -0.03, tilt, yShift);
+        const elbR = toWorld(0.04 * d, 0.08, -0.10, tilt, yShift);
+        const wriR = toWorld(0.09 * d, 0.10, 0.03, tilt, yShift);
+        pushLimb3D(primitives, shL, elbL, 0.036, 0.030, cfg.shopColor, cfg.shopDark);
+        pushLimb3D(primitives, elbL, wriL, 0.028, 0.022, skin1, skin2);
+        pushLimb3D(primitives, shR, elbR, 0.036, 0.030, cfg.shopColor, cfg.shopDark);
+        pushLimb3D(primitives, elbR, wriR, 0.028, 0.022, skin1, skin2);
+      }
+    }
+    function getScene3DModels(idx) {
+      const prims = new Array();
+      const inthorn = { shopColor: '#1d4ed8', shopDark: '#1e3a8a', hairColor: '#18181b' };
+      const pracha  = { shopColor: '#0284c7', shopDark: '#0369a1', hairColor: '#27272a' };
+      const kanok   = { shopColor: '#dc2626', shopDark: '#7f1d1d', hairColor: '#18181b' };
+
+      if (idx === 0) return prims;
+      else if (idx === 1) addRealisticHuman3D(prims, { x: 0, y: -0.16, z: 0, dir: 1, pose: 'stand', ...inthorn });
+      else if (idx === 2) addRealisticHuman3D(prims, { x: 0, y: -0.16, z: 0, dir: 1, pose: 'raiseStick', ...inthorn });
+      else if (idx === 3) addRealisticHuman3D(prims, { x: 0, y: -0.16, z: 0, dir: -1, pose: 'block', ...pracha });
+      else if (idx === 4) addRealisticHuman3D(prims, { x: 0, y: -0.16, z: 0, dir: -1, pose: 'raiseStick', ...kanok });
+      else if (idx === 5) {
+        addRealisticHuman3D(prims, { x: -0.20, y: -0.16, z: 0, dir: 1, pose: 'jumpKick', ...pracha });
+        addRealisticHuman3D(prims, { x:  0.28, y: -0.16, z: 0, dir: -1, pose: 'knockback', ...kanok });
+      } else if (idx === 6) {
+        addRealisticHuman3D(prims, { x: -0.28, y: -0.16, z: 0, dir: 1, pose: 'raiseStick', ...inthorn });
+        addRealisticHuman3D(prims, { x:  0.22, y: -0.16, z: 0, dir: -1, pose: 'fallen', ...kanok });
+      } else if (idx === 7) {
+        addRealisticHuman3D(prims, { x: -0.20, y: -0.16, z: 0, dir: 1, pose: 'helpFriend', ...inthorn });
+        addRealisticHuman3D(prims, { x:  0.14, y: -0.16, z: 0, dir: -1, pose: 'kneelHurt', ...inthorn });
+      } else if (idx === 8) {
+        addRealisticHuman3D(prims, { x: -0.24, y: -0.16, z: 0, dir: 1, pose: 'stand', ...inthorn });
+        addRealisticHuman3D(prims, { x:  0.24, y: -0.16, z: 0, dir: -1, pose: 'stand', ...kanok });
+      }
+      return prims;
+    }
+
+    let curIdx = 0;
+    let switchTime = 0;
+    let autoCycle = true;
+
+    let yaw = 0.22, pitch = 0.12, zoom = 1.0, isDrag = false, lx = 0, ly = 0;
+    canvas.addEventListener('pointerdown', function(e) { isDrag = true; lx = e.clientX; ly = e.clientY; });
+    window.addEventListener('pointerup', function() { isDrag = false; });
+    window.addEventListener('pointermove', function(e) {
+      if (!isDrag) return;
+      yaw += (e.clientX - lx) * 0.008;
+      pitch = Math.max(-0.45, Math.min(0.65, pitch + (e.clientY - ly) * 0.006));
+      lx = e.clientX; ly = e.clientY;
+    });
+    canvas.addEventListener('wheel', function(e) {
+      e.preventDefault();
+      zoom = Math.max(0.55, Math.min(2.1, zoom - e.deltaY * 0.001));
+    }, { passive: false });
+
+    function toggleAuto() {
+      autoCycle = !autoCycle;
+      document.getElementById('autoBtn').textContent = autoCycle ? "⏸ หยุดสลับฉาก" : "▶ เล่นฉากอัตโนมัติ";
+    }
+
+    function selectScene(idx) {
+      curIdx = idx;
+      switchTime = performance.now();
+
+      for (let i = 0; i <= 8; i++) {
+        const btn = document.getElementById('b' + i);
+        if (btn) btn.classList.toggle('active', i === idx);
+      }
+
+      const banner = document.getElementById('charBanner');
+      banner.style.opacity = '0';
+      banner.style.transform = 'translate(-50%, 10px)';
+      setTimeout(function() {
+        document.getElementById('cSchool').textContent = sceneInfo[idx].school;
+        document.getElementById('cName').textContent = sceneInfo[idx].name;
+        document.getElementById('cRole').textContent = sceneInfo[idx].role;
+        banner.style.opacity = '1';
+        banner.style.transform = 'translate(-50%, 0)';
+      }, 180);
+
+      if (idx === 5 || idx === 6) spawnClashSparks();
+    }
+
+    function spawnClashSparks() {
+      const cols = new Array('#fde047', '#f59e0b', '#ef4444', '#ffffff');
+      const cx = canvas.width * 0.5;
+      const cy = canvas.height * 0.44;
+      for (let p = 0; p < 50; p++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 2.5 + Math.random() * 6;
+        impactSparks.push({ x: cx, y: cy, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, life: 1.0, col: cols[p % cols.length] });
+      }
+    }
+    function initStage() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      buildSchoolDroneShow();
+
+      drones = new Array();
+      for (let i = 0; i < DRONE_COUNT; i++) {
+        drones.push({ x: (Math.random() - 0.5) * 4.5, y: 0.4 + Math.random() * 1.2, z: -0.25, hue: 42, ph: Math.random() * 6.28 });
+      }
+
+      stars = new Array();
+      for (let s = 0; s < 220; s++) {
+        stars.push({ x: Math.random() * canvas.width, y: Math.random() * canvas.height * 0.72, r: 0.6 + Math.random() * 1.4, p: Math.random() * 6.28 });
+      }
+      switchTime = performance.now();
+    }
+
+    function drawTaperedLimb(x1, y1, r1, x2, y2, r2, col1, col2) {
+      const dx = x2 - x1, dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      if (len < 0.5) return;
+      const nx = -dy / len, ny = dx / len;
+
+      ctx.fillStyle = col2;
+      ctx.beginPath();
+      ctx.moveTo(x1 + nx * r1 + 2, y1 + ny * r1 + 2);
+      ctx.lineTo(x2 + nx * r2 + 2, y2 + ny * r2 + 2);
+      ctx.lineTo(x2 - nx * r2 + 2, y2 - ny * r2 + 2);
+      ctx.lineTo(x1 - nx * r1 + 2, y1 - ny * r1 + 2);
+      ctx.closePath(); ctx.fill();
+
+      const grad = ctx.createLinearGradient(x1 + nx * r1, y1 + ny * r1, x1 - nx * r1, y1 - ny * r1);
+      grad.addColorStop(0, col1); grad.addColorStop(1, col2);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(x1 + nx * r1, y1 + ny * r1);
+      ctx.lineTo(x2 + nx * r2, y2 + ny * r2);
+      ctx.lineTo(x2 - nx * r2, y2 - ny * r2);
+      ctx.lineTo(x1 - nx * r1, y1 - ny * r1);
+      ctx.closePath(); ctx.fill();
+
+      ctx.beginPath(); ctx.arc(x1, y1, r1, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x2, y2, r2, 0, Math.PI * 2); ctx.fill();
+    }
+
+    function renderStage(now) {
+      requestAnimationFrame(renderStage);
+      ctx.fillStyle = '#07060b';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const tSec = now * 0.001;
+      const w = canvas.width, h = canvas.height;
+
+      if (autoCycle && (now - switchTime) > 5500) {
+        selectScene((curIdx + 1) % 9);
+      }
+
+      if (!isDrag) {
+        yaw = Math.sin(tSec * 0.65) * 0.36;
+      }
+
+      for (let s = 0; s < stars.length; s++) {
+        const st = stars[s];
+        const a = 0.25 + Math.sin(tSec * 2 + st.p) * 0.3;
+        ctx.fillStyle = 'rgba(255, 255, 255, ' + Math.max(0.05, a) + ')';
+        ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#040307';
+      for (let x = 0; x < w; x += 48) {
+        const bh = 55 + Math.abs(Math.sin(x * 0.03)) * 90;
+        ctx.fillRect(x, h - bh, 44, bh);
+      }
+
+      const cY = Math.cos(yaw), sY = Math.sin(yaw);
+      const cX = Math.cos(pitch), sX = Math.sin(pitch);
+      const scale = Math.min(w, h) * 0.56 * zoom;
+      const cx = w / 2;
+      const cy = h * 0.42;
+
+      function proj3D(px, py, pz) {
+        const x1 = px * cY - pz * sY;
+        const z1 = pz * cY + px * sY;
+        const y2 = py * cX - z1 * sX;
+        const z2 = z1 * cX + py * sX;
+        const persp = 3.2 / (3.2 + z2 + 1.8);
+        return { sx: cx + x1 * scale * persp, sy: cy - y2 * scale * persp, z: z2, persp: persp };
+      }
+
+      if (curIdx > 0) {
+        const floorCenter = proj3D(0, -0.53, 0);
+        if (floorCenter.persp > 0) {
+          const rx = 0.78 * scale * floorCenter.persp;
+          const ry = 0.22 * scale * floorCenter.persp;
+          const fGrad = ctx.createRadialGradient(floorCenter.sx, floorCenter.sy, 10, floorCenter.sx, floorCenter.sy, rx);
+          fGrad.addColorStop(0, curIdx === 5 || curIdx === 6 ? 'rgba(220, 38, 38, 0.35)' : 'rgba(245, 158, 11, 0.28)');
+          fGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = fGrad;
+          ctx.beginPath(); ctx.ellipse(floorCenter.sx, floorCenter.sy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
+      const skyTargets = schoolSkyTargets[curIdx];
+      const sLen = skyTargets.length;
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < DRONE_COUNT; i++) {
+        const d = drones[i];
+        const tp = skyTargets[i % sLen];
+        d.x += (tp.x - d.x) * 0.09;
+        d.y += (tp.y - d.y) * 0.09;
+        d.z += (tp.z - d.z) * 0.09;
+        d.hue += (tp.hue - d.hue) * 0.1;
+
+        const pt = proj3D(d.x, d.y + Math.sin(tSec * 4 + d.ph) * 0.006, d.z);
+        if (pt.persp > 0) {
+          const r = Math.max(1.0, 2.0 * pt.persp * Math.sqrt(zoom));
+          ctx.fillStyle = 'hsla(' + d.hue + ', 96%, 72%, 0.88)';
+          ctx.beginPath(); ctx.arc(pt.sx, pt.sy, r, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.globalCompositeOperation = 'source-over';
+
+      const prims = getScene3DModels(curIdx);
+      const drawList = new Array();
+
+      for (let i = 0; i < prims.length; i++) {
+        const pr = prims[i];
+        if (pr.type === 'ball') {
+          const p = proj3D(pr.c.x, pr.c.y, pr.c.z);
+          if (p.persp > 0) drawList.push({ z: p.z, type: 'ball', p: p, r: pr.r * scale * p.persp, c1: pr.c1, c2: pr.c2 });
+        } else {
+          const p1 = proj3D(pr.p1.x, pr.p1.y, pr.p1.z);
+          const p2 = proj3D(pr.p2.x, pr.p2.y, pr.p2.z);
+          if (p1.persp > 0 && p2.persp > 0) {
+            drawList.push({
+              z: (p1.z + p2.z) * 0.5,
+              type: 'taperedLimb',
+              p1: p1, p2: p2,
+              r1: pr.r1 * scale * p1.persp,
+              r2: pr.r2 * scale * p2.persp,
+              c1: pr.c1, c2: pr.c2
+            });
+          }
+        }
+      }
+
+      drawList.sort(function(a, b) { return b.z - a.z; });
+
+      for (let i = 0; i < drawList.length; i++) {
+        const item = drawList[i];
+        if (item.type === 'ball') {
+          const g = ctx.createRadialGradient(item.p.sx - item.r * 0.3, item.p.sy - item.r * 0.3, item.r * 0.1, item.p.sx, item.p.sy, item.r);
+          g.addColorStop(0, item.c1); g.addColorStop(1, item.c2);
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(item.p.sx, item.p.sy, item.r, 0, Math.PI * 2); ctx.fill();
+        } else {
+          drawTaperedLimb(item.p1.sx, item.p1.sy, item.r1, item.p2.sx, item.p2.sy, item.r2, item.c1, item.c2);
+        }
+      }
+
+      ctx.globalCompositeOperation = 'lighter';
+      for (let s = impactSparks.length - 1; s >= 0; s--) {
+        const sp = impactSparks[s];
+        sp.x += sp.vx; sp.y += sp.vy; sp.vy += 0.12; sp.life -= 0.025;
+        if (sp.life <= 0) { impactSparks.splice(s, 1); continue; }
+        ctx.globalAlpha = sp.life;
+        ctx.fillStyle = sp.col;
+        ctx.beginPath(); ctx.arc(sp.x, sp.y, 3, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1.0;
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    window.addEventListener('resize', initStage);
+    initStage();
+    requestAnimationFrame(renderStage);
+  </script>
+</body>
+</html>
